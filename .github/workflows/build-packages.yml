@@ -338,9 +338,17 @@ jobs:
           retention-days: 14
 
   build-linux:
-    name: Linux x86_64 AppImage
-    runs-on: ubuntu-22.04
+    name: Linux ${{ matrix.arch }} AppImage
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
 
     steps:
       - name: Check out repository
@@ -356,7 +364,9 @@ jobs:
           sudo apt-get install -y -qq \
             build-essential \
             cmake \
+            ninja-build \
             pkg-config \
+            libssl-dev \
             libasound2-dev \
             libudev-dev \
             libvulkan-dev \
@@ -367,6 +377,7 @@ jobs:
             libxi-dev \
             libxrandr-dev \
             imagemagick \
+            rsync \
             file \
             wget \
             fuse3 \
@@ -600,7 +611,7 @@ jobs:
           set -euo pipefail
 
           wget -q \
-            "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage" \
+            "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage" \
             -O "${RUNNER_TEMP}/appimagetool"
 
           chmod +x "${RUNNER_TEMP}/appimagetool"
@@ -611,12 +622,14 @@ jobs:
         env:
           APPDIR: ${{ steps.package.outputs.appdir }}
           VERSION: ${{ steps.package.outputs.version }}
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
 
-          OUTPUT_FILE="RustCraft-${VERSION}-x86_64.AppImage"
+          OUTPUT_FILE="RustCraft-${VERSION}-${TARGET_ARCH}.AppImage"
 
-          ARCH=x86_64 \
+          ARCH="${TARGET_ARCH}" \
+            APPIMAGE_EXTRACT_AND_RUN=1 \
             "${RUNNER_TEMP}/appimagetool" \
             --no-appstream \
             "${APPDIR}" \
@@ -629,7 +642,7 @@ jobs:
       - name: Upload Linux AppImage artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RustCraft-Linux-x86_64
+          name: RustCraft-Linux-${{ matrix.arch }}
           path: ${{ steps.appimage.outputs.output_file }}
           if-no-files-found: error
           compression-level: 0
@@ -651,10 +664,16 @@ jobs:
           name: RustCraft-windows-x86_64
           path: release-assets
 
-      - name: Download Linux package
+      - name: Download Linux x86_64 package
         uses: actions/download-artifact@v4
         with:
           name: RustCraft-Linux-x86_64
+          path: release-assets
+
+      - name: Download Linux aarch64 package
+        uses: actions/download-artifact@v4
+        with:
+          name: RustCraft-Linux-aarch64
           path: release-assets
 
       - name: List release files
